@@ -1,0 +1,13 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+*.db
+_seg_*.png
+seg_*.png
+report.json
+strokes*.json
+false-alarm_*.json
+false alarms/
+false-alarms/
+segments/

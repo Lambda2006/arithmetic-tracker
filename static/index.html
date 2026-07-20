@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Arithmetic Tracker — Ink Capture (M1)</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --ink: #16324f;
+    --rule: #dfe6ee;
+    --rule-strong: #cdd7e2;
+    --accent: #2f6df6;
+    --accent-soft: #e8f0ff;
+    --check: #1f9d55;
+    --check-soft: #e4f6ec;
+    --fuse: #b8860b;
+    --fuse-soft: #fbf1d6;
+    --error: #d1443f;
+    --error-soft: #fbe6e5;
+    --review: #b8860b;
+    --review-soft: #fbf1d6;
+    --text: #33404f;
+    --muted: #7a8794;
+    --border: #e2e7ee;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 650; color: var(--ink); }
+  .tool { display: inline-flex; align-items: center; gap: 6px; }
+  button {
+    font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: #fff; color: var(--text); cursor: pointer;
+  }
+  button:hover { background: #f2f5f9; }
+  button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  label.slider { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  input[type=range] { width: 104px; }
+  .grow { flex: 1; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #surface-wrap { flex: 1; position: relative; overflow: hidden; }
+  canvas { position: absolute; inset: 0; touch-action: none; display: block; }
+  #ruled { z-index: 0; }
+  #ink { z-index: 1; }
+  #overlay { z-index: 2; pointer-events: none; }
+  #markers { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .marker {
+    position: absolute; width: 24px; height: 24px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; color: #fff; cursor: pointer;
+    pointer-events: auto; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+    transition: transform .12s ease; user-select: none;
+  }
+  .marker:hover { transform: scale(1.12); }
+  .marker.error  { background: var(--error); }
+  .marker.review { background: var(--review); }
+  .marker.valid  { background: var(--check); animation: fadeTick 1.4s forwards; }
+  @keyframes fadeTick { 0%{opacity:1;transform:scale(1)} 70%{opacity:.9} 100%{opacity:0;transform:scale(.7)} }
+  .popover {
+    position: absolute; z-index: 4; width: 232px; pointer-events: auto;
+    background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 6px 22px rgba(20,40,70,.18); padding: 11px 12px; font-size: 12.5px;
+  }
+  .popover .ptitle { font-weight: 650; margin-bottom: 3px; }
+  .popover.error .ptitle { color: var(--error); }
+  .popover.review .ptitle { color: var(--review); }
+  .popover .pdetail { color: var(--text); line-height: 1.45; margin-bottom: 9px; }
+  .popover .pacts { display: flex; gap: 7px; flex-wrap: wrap; }
+  .popover .pacts button { flex: 1 1 auto; padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+  .popover .pacts .primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .popover .pdebug { margin: 2px 0 9px; padding: 8px 9px; background: #f6f8fb; border: 1px solid var(--border); border-radius: 7px; font-size: 12px; }
+  .popover .pdebug .dbg-row { display: flex; gap: 8px; margin: 2px 0; align-items: baseline; }
+  .popover .pdebug .dbg-k { flex: 0 0 82px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .02em; }
+  .popover .pdebug code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--ink); word-break: break-word; }
+  aside {
+    width: 320px; background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 14px 6px; }
+  #stats { padding: 0 14px; font-size: 13px; line-height: 1.7; }
+  #stats b { color: var(--ink); }
+  #log { flex: 1; overflow-y: auto; padding: 4px 14px 14px; font-size: 12.5px; }
+  .entry { border-left: 3px solid var(--check); background: var(--check-soft); padding: 7px 9px; border-radius: 0 6px 6px 0; margin-bottom: 8px; }
+  .entry.fused { border-left-color: var(--fuse); background: var(--fuse-soft); }
+  .entry.error  { border-left-color: var(--error);  background: var(--error-soft); }
+  .entry.review { border-left-color: var(--review); background: var(--review-soft); }
+  .entry.correction { border-left-color: var(--accent); background: var(--accent-soft); }
+  .entry .rowid { font-weight: 650; color: var(--check); }
+  .entry.fused .rowid { color: var(--fuse); }
+  .entry.error .rowid { color: var(--error); }
+  .entry.review .rowid { color: var(--review); }
+  .entry.correction .rowid { color: var(--accent); }
+  .verdict-pill { display:inline-block; padding:1px 7px; border-radius:20px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; margin-left:4px; }
+  .verdict-pill.valid { background:var(--check-soft); color:var(--check); }
+  .verdict-pill.error { background:var(--error-soft); color:var(--error); }
+  .verdict-pill.review { background:var(--review-soft); color:var(--review); }
+  .entry .reason { float: right; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .entry small { color: var(--muted); display: block; margin-top: 2px; }
+  .foot { padding: 12px 14px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  .status { font-size: 12px; color: var(--muted); padding: 0 14px 10px; }
+  .badge { display:inline-block; min-width: 18px; text-align:center; padding: 1px 6px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; }
+  .tag { display:inline-block; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:600; background:var(--fuse-soft); color:var(--fuse); margin-left:4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Ink Capture · M1–M7</h1>
+    <div class="tool">
+      <button id="penBtn" class="active">✏️ Pen</button>
+      <button id="eraseBtn">⌫ Eraser</button>
+    </div>
+    <div class="tool">
+      <button id="undoBtn">↶ Undo</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+    <label class="slider">Idle&nbsp;<span id="idleVal">5.0</span>s
+      <input id="idle" type="range" min="1" max="10" step="0.5" value="5" />
+    </label>
+    <label class="slider">Row&nbsp;<span id="rowVal">72</span>px
+      <input id="rowh" type="range" min="48" max="130" step="4" value="72" />
+    </label>
+    <label class="slider">Verdict
+      <select id="verdictMode">
+        <option value="valid">mock: all valid</option>
+        <option value="auto">mock: auto</option>
+        <option value="error">mock: force flag</option>
+        <option value="review">mock: force review</option>
+        <option value="backend" selected>backend (live)</option>
+      </select>
+    </label>
+    <input id="backendUrl" type="text" value="" placeholder="same origin"
+           style="width:150px;font-size:12px;padding:5px 7px;border-radius:7px;border:1px solid var(--border);" />
+    <div class="grow"></div>
+    <button id="exportBtn">⭳ Export strokes (JSON)</button>
+  </header>
+  <main>
+    <div id="surface-wrap">
+      <canvas id="ruled"></canvas>
+      <canvas id="ink"></canvas>
+      <canvas id="overlay"></canvas>
+      <div id="markers"></div>
+    </div>
+    <aside>
+      <h2>Live segmentation</h2>
+      <div id="stats">
+        Strokes: <b id="sStrokes">0</b><br/>
+        Rows written: <b id="sRows">0</b><br/>
+        Pending since checkpoint: <span class="badge" id="sPending">0</span> strokes<br/>
+        Pending blocks (fused): <b id="sBlocks">0</b><br/>
+        Open flags: <span class="badge" id="sFlags">0</span> ·
+        False alarms: <b id="sCorr">0</b><br/>
+        Status: <b id="sStatus">idle</b>
+      </div>
+      <h2>Checkpoints fired</h2>
+      <div id="log"><div class="status" id="empty">Write a line and start the next row → a checkpoint fires on the finished line (row-advance). Pause instead → the idle timer fires (backstop for the last line). Draw a fraction (bar with numerator above + denominator below) or a bracketed matrix → those rows fuse into one block.</div></div>
+      <div class="foot">
+        <button id="forceBtn" class="grow">Force checkpoint now</button>
+      </div>
+      <div class="status">Flags appear in the left margin: red&nbsp;!&nbsp;= possible slip, amber&nbsp;?&nbsp;= low-confidence read, a green ✓ flashes for valid lines. Tap a flag to see the reason, dismiss it, or mark it a false alarm. Set Verdict to “backend (live)” and run <code>server.py</code> to get real SymPy verdicts and persist corrections; the mock options are for exploring the UI offline.</div>
+    </aside>
+  </main>
+</div>
+<script>
+(() => {
+  const wrap = document.getElementById('surface-wrap');
+  const ruled = document.getElementById('ruled');
+  const ink = document.getElementById('ink');
+  const overlay = document.getElementById('overlay');
+  const rc = ruled.getContext('2d');
+  const ic = ink.getContext('2d');
+  const oc = overlay.getContext('2d');
+  const markersLayer = document.getElementById('markers');
+  const verdictSel = document.getElementById('verdictMode');
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  let DPR = window.devicePixelRatio || 1;
+  let W = 0, H = 0;
+  let ROW_H = 72;
+  const TOP_PAD = 24;
+  let IDLE_MS = 5000;
+
+  // strokes = [{ points:[{x,y,p,t}], erased:false }]
+  let strokes = [];
+  let current = null;
+  let mode = 'pen';
+  let idleTimer = null;
+  let lastCheckpointStroke = 0;   // boundary index into strokes
+  let checkpointCount = 0;
+  let markers = [];               // { el, r0, r1, status, popEl, checkId }
+  let openPop = null;
+  let corrections = 0;
+  let sessionId = null;           // backend session (M7)
+  let dirtyRows = new Set();      // rows changed by erasing (need re-check/clear)
+
+  function resize() {
+    DPR = window.devicePixelRatio || 1;
+    W = wrap.clientWidth; H = wrap.clientHeight;
+    for (const cv of [ruled, ink, overlay]) {
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      cv.getContext('2d').setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    drawRules(); redrawInk(); layoutMarkers(); updateStats();
+  }
+
+  const rowOfY = y => Math.max(0, Math.floor((y - TOP_PAD) / ROW_H));
+  const blockTop = r0 => TOP_PAD + r0 * ROW_H;
+  const blockMidY = (r0, r1) => TOP_PAD + r0 * ROW_H + (r1 - r0 + 1) * ROW_H / 2;
+
+  function drawRules() {
+    rc.clearRect(0, 0, W, H);
+    rc.lineWidth = 1;
+    for (let y = TOP_PAD + ROW_H; y < H; y += ROW_H) {
+      rc.strokeStyle = css('--rule');
+      rc.beginPath(); rc.moveTo(0, y); rc.lineTo(W, y); rc.stroke();
+    }
+    rc.strokeStyle = css('--rule-strong');
+    rc.beginPath(); rc.moveTo(56, 0); rc.lineTo(56, H); rc.stroke();
+  }
+
+  const strokeWidthFor = p => 1.4 + (p || 0.5) * 2.6;
+
+  function drawStroke(ctx, s) {
+    if (s.erased || s.points.length < 1) return;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = css('--ink');
+    if (s.points.length === 1) {
+      const p = s.points[0];
+      ctx.beginPath(); ctx.arc(p.x, p.y, strokeWidthFor(p.p) / 2, 0, Math.PI * 2);
+      ctx.fillStyle = css('--ink'); ctx.fill(); return;
+    }
+    for (let i = 1; i < s.points.length; i++) {
+      const a = s.points[i - 1], b = s.points[i];
+      ctx.lineWidth = strokeWidthFor((a.p + b.p) / 2);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+  }
+
+  function redrawInk() {
+    ic.clearRect(0, 0, W, H);
+    for (const s of strokes) drawStroke(ic, s);
+  }
+
+  // ---- geometry / classification ----
+  function bounds(s) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of s.points) { if (p.x<minX)minX=p.x; if (p.x>maxX)maxX=p.x; if (p.y<minY)minY=p.y; if (p.y>maxY)maxY=p.y; }
+    return { minX, minY, maxX, maxY, w: maxX-minX, h: maxY-minY };
+  }
+  // A fraction bar: wide, flat horizontal stroke (filters out minus/equals which are short)
+  function isBar(s) {
+    const b = bounds(s);
+    return b.w > ROW_H * 0.55 && b.h < ROW_H * 0.45 && b.w > 3 * Math.max(b.h, 4);
+  }
+
+  // Union-find over ruled rows for a stroke list; applies spanning-stroke and bar fusion.
+  function makeUF(list) {
+    const parent = {};
+    const find = r => {
+      if (parent[r] === undefined) { parent[r] = r; return r; }
+      let root = r; while (parent[root] !== root) root = parent[root];
+      while (parent[r] !== root) { const n = parent[r]; parent[r] = root; r = n; }
+      return root;
+    };
+    const union = (a, b) => { parent[find(a)] = find(b); };
+    const occupied = new Set();
+    const items = list.map(s => {
+      const b = bounds(s);
+      // Bin by the stroke's vertical CENTER; only genuinely tall strokes
+      // (matrix brackets, integrals) count as spanning multiple rows. This stops
+      // a normal glyph that dips past a rule line from falsely fusing two rows.
+      const cy = (b.minY + b.maxY) / 2;
+      const tall = b.h > ROW_H * 0.9;
+      const rMin = tall ? rowOfY(b.minY) : rowOfY(cy);
+      const rMax = tall ? rowOfY(b.maxY) : rowOfY(cy);
+      return { s, rMin, rMax, bar: isBar(s) };
+    });
+    // spanning strokes: union every row a stroke vertically crosses
+    items.forEach(it => {
+      for (let r = it.rMin; r <= it.rMax; r++) { occupied.add(r); if (r > it.rMin) union(r, it.rMin); }
+    });
+    // fraction bars: pull in the row above and below the bar (numerator + denominator)
+    items.forEach(it => { if (it.bar) { union(it.rMin, it.rMin + 1); if (it.rMin - 1 >= 0) union(it.rMin, it.rMin - 1); } });
+    return { find, occupied, items };
+  }
+
+  // Segment a stroke list into fused blocks.
+  function fuseBlocks(list) {
+    const uf = makeUF(list);
+    const groups = new Map();
+    uf.items.forEach(it => {
+      const k = uf.find(it.rMin);
+      if (!groups.has(k)) groups.set(k, { rows: new Set(), strokes: [], bars: 0, spanning: 0 });
+      const g = groups.get(k);
+      for (let r = it.rMin; r <= it.rMax; r++) g.rows.add(r);
+      g.strokes.push(it.s);
+      if (it.bar) g.bars++;
+      if (it.rMax > it.rMin) g.spanning++;
+    });
+    return [...groups.values()]
+      .map(g => ({ rows: [...g.rows].sort((a,b)=>a-b), strokes: g.strokes, bars: g.bars, spanning: g.spanning }))
+      .sort((a, b) => a.rows[0] - b.rows[0]);
+  }
+
+  function pendingStrokes() { return strokes.slice(lastCheckpointStroke).filter(s => !s.erased); }
+
+  // Decide whether the *pending* work should be checkpointed before a new stroke begins in startRow.
+  function shouldFlush(startRow) {
+    const pending = pendingStrokes();
+    if (!pending.length) return false;
+    const uf = makeUF(pending);
+    if (!uf.occupied.size) return false;
+    const maxRow = Math.max(...uf.occupied);
+    if (startRow <= maxRow) return false;             // writing within/above the block → not advancing
+    if (uf.find(startRow) === uf.find(maxRow)) return false; // fused (e.g. denominator sits below a bar)
+    return true;                                       // genuinely advancing to a new line → flush
+  }
+
+  // ---- stats / overlay ----
+  const activeStrokes = () => strokes.filter(s => !s.erased);
+  function updateStats(status) {
+    const pend = pendingStrokes();
+    const blocks = fuseBlocks(pend);
+    const allRows = new Set(); activeStrokes().forEach(s => { const b = bounds(s); for (let r = rowOfY(b.minY); r <= rowOfY(b.maxY); r++) allRows.add(r); });
+    document.getElementById('sStrokes').textContent = activeStrokes().length;
+    document.getElementById('sRows').textContent = allRows.size;
+    document.getElementById('sPending').textContent = pend.length;
+    document.getElementById('sBlocks').textContent = blocks.length;
+    document.getElementById('sFlags').textContent = markers.filter(m => m.status !== 'valid').length;
+    document.getElementById('sCorr').textContent = corrections;
+    if (status) document.getElementById('sStatus').textContent = status;
+  }
+
+  // ---- M6: verdicts -> non-blocking flags ----
+  // Mock verdict source. In production each block is checked by pipeline.py
+  // (render segment -> transcribe -> SymPy). Here we simulate the outcome so the
+  // flag UX is exercisable without a backend.
+  function mockVerdict(block) {
+    const mode = verdictSel.value;
+    if (mode === 'error' || mode === 'review' || mode === 'valid') return mode;
+    // 'auto': no forced errors (that was crying wolf). Fused blocks read as
+    // low-confidence, everything else passes. Real errors need the backend.
+    return block.rows.length > 1 ? 'review' : 'valid';
+  }
+
+  // ---- M7: live backend ----
+  const backendURL = () => (document.getElementById('backendUrl').value.trim().replace(/\/$/, '') || window.location.origin);
+  async function ensureSession() {
+    if (sessionId) return sessionId;
+    const r = await fetch(backendURL() + '/api/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ meta: { rowHeight: ROW_H, idleMs: IDLE_MS } }) });
+    sessionId = (await r.json()).session_id;
+    return sessionId;
+  }
+  const WIRE_TO_UI = { flag: 'error', review: 'review', conditional: 'review', valid: 'valid', unchecked: 'valid' };
+  const UI_RANK = { error: 3, review: 2, valid: 1 };
+  async function fetchVerdict(block) {
+    await ensureSession();
+    const strokes = block.strokes.map(s => ({ points: s.points.map(p => ({ x: p.x, y: p.y, p: p.p, t: p.t })) }));
+    const r = await fetch(backendURL() + '/api/check', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId,
+        segments: [{ index: 0, rows: block.rows, rowKey: block.rows[0],
+                     hash: blockHash(block), fused: block.rows.length > 1, strokes }] }) });
+    if (!r.ok) {
+      let why = 'backend ' + r.status;
+      try { const j = await r.json(); if (j && j.error) why = j.error; } catch (e) {}
+      throw new Error(why);
+    }
+    const data = await r.json();
+    // A row may transcribe to several lines; surface the most important verdict.
+    let best = null;
+    for (const x of (data.results || [])) {
+      const ui = WIRE_TO_UI[x.verdict] || 'valid';
+      if (!best || UI_RANK[ui] > UI_RANK[best.status])
+        best = { status: ui, checkId: x.check_id, detail: x.detail,
+                 text: x.line_text, relation: x.relation, anchor: x.anchor_text };
+    }
+    return best || { status: 'valid', checkId: null, detail: '' };
+  }
+
+  const VERDICT_TEXT = {
+    error:  { title: 'Possible slip', detail: 'A step here doesn’t follow from the line above. (CAS: solution sets differ — check for a dropped or flipped sign.)' },
+    review: { title: 'Couldn’t read confidently', detail: 'The handwriting on these rows was ambiguous to transcribe. Worth a glance — this is not a confirmed error.' },
+  };
+
+  function placeMarker(block, status, meta) {
+    const r0 = block.rows[0], r1 = block.rows[block.rows.length - 1];
+    if (status === 'valid') { spawnValidTick(r0, r1); return; }
+    const el = document.createElement('div');
+    el.className = 'marker ' + status;
+    el.textContent = status === 'error' ? '!' : '?';
+    el.title = status === 'error' ? 'Possible slip — tap to see' : 'Low-confidence read — tap to see';
+    const m = { el, r0, r1, status, popEl: null, checkId: (meta && meta.checkId) || null,
+                detail: (meta && meta.detail) || null, unavailable: !!(meta && meta.unavailable),
+                text: (meta && meta.text) || null, relation: (meta && meta.relation) || null,
+                anchor: (meta && meta.anchor) || null };
+    el.addEventListener('click', e => { e.stopPropagation(); togglePop(m); });
+    markersLayer.appendChild(el);
+    markers.push(m);
+    layoutMarkers();
+  }
+
+  function spawnValidTick(r0, r1) {
+    const el = document.createElement('div');
+    el.className = 'marker valid'; el.textContent = '✓';
+    el.style.left = '20px'; el.style.top = (blockMidY(r0, r1) - 12) + 'px';
+    markersLayer.appendChild(el);
+    setTimeout(() => el.remove(), 1450);
+  }
+
+  function layoutMarkers() {
+    for (const m of markers) {
+      m.el.style.left = '20px';
+      m.el.style.top = (blockMidY(m.r0, m.r1) - 12) + 'px';
+      if (m.popEl) { m.popEl.style.left = '52px'; m.popEl.style.top = (blockTop(m.r0) - 4) + 'px'; }
+    }
+  }
+
+  function togglePop(m) {
+    if (m.popEl) { closePop(m); return; }
+    if (openPop) closePop(openPop);
+    const pop = document.createElement('div');
+    pop.className = 'popover ' + m.status;
+    const t = VERDICT_TEXT[m.status];
+    const title = m.unavailable ? 'Backend unavailable' : t.title;
+    const detail = m.unavailable ? ('Couldn’t reach the checker — showing as review. ' + (m.detail || ''))
+                                 : (m.detail || t.detail);
+    // Troubleshooting (error + review flags): a button that reveals what the
+    // recognizer read and how the checker classified it. Especially useful on
+    // review flags, where "what did it read?" is often the whole question.
+    const debugBtn =
+      `<button data-act="debug" title="Show what it read and how it was checked">🔍 What it read</button>`;
+    pop.innerHTML =
+      `<div class="ptitle">${title}</div><div class="pdetail">${detail}</div>
+       <div class="pdebug" style="display:none"></div>
+       <div class="pacts">
+         <button class="primary" data-act="ack">${m.status === 'error' ? 'Got it' : 'Dismiss'}</button>
+         ${debugBtn}
+         <button data-act="false">False alarm</button>
+       </div>`;
+    pop.querySelector('[data-act="ack"]').onclick = () => dismissMarker(m, false);
+    pop.querySelector('[data-act="false"]').onclick = () => dismissMarker(m, true);
+    const db = pop.querySelector('[data-act="debug"]');
+    if (db) db.onclick = () => toggleDebug(m, pop, db);
+    markersLayer.appendChild(pop);
+    m.popEl = pop; openPop = m; layoutMarkers();
+  }
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  function toggleDebug(m, pop, btn) {
+    const box = pop.querySelector('.pdebug');
+    if (box.style.display !== 'none') { box.style.display = 'none'; btn.textContent = '🔍 What it read'; layoutMarkers(); return; }
+    const readAs = m.text != null ? esc(m.text) : '<em>not available (mock verdict)</em>';
+    const rel = m.relation ? esc(m.relation) : '—';
+    const anchor = m.anchor ? esc(m.anchor) : '—';
+    const detail = m.detail ? esc(m.detail) : '—';
+    box.innerHTML =
+      `<div class="dbg-row"><span class="dbg-k">Read as</span><code>${readAs}</code></div>
+       <div class="dbg-row"><span class="dbg-k">Classified</span>${rel}</div>
+       <div class="dbg-row"><span class="dbg-k">Compared to</span><code>${anchor}</code></div>
+       <div class="dbg-row"><span class="dbg-k">Verdict</span>${detail}</div>`;
+    box.style.display = 'block';
+    btn.textContent = '× Hide';
+    layoutMarkers();
+  }
+
+  function closePop(m) { if (m.popEl) { m.popEl.remove(); m.popEl = null; } if (openPop === m) openPop = null; }
+
+  function dismissMarker(m, falseAlarm) {
+    if (falseAlarm) {
+      corrections++; logCorrection(m);                     // feeds the M7 learning loop
+      // Prototyping: save the exact strokes behind this false alarm into the
+      // server's  "false alarms/"  folder (inside the app dir). Falls back to a
+      // browser download if the backend can't be reached.
+      const payload = buildStrokesExport({
+        falseAlarm: { rows: [m.r0, m.r1], status: m.status,
+                      detail: m.detail || null, checkId: m.checkId || null }
+      });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      fetch(backendURL() + '/api/false_alarm', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(res => logSaved(res.file))
+        .catch(() => downloadJSON('false-alarm_' + stamp + '.json', payload));
+    }
+    // persist the feedback if we're on a live backend
+    if (sessionId && m.checkId && verdictSel.value === 'backend') {
+      fetch(backendURL() + '/api/correction', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, check_id: m.checkId, seg_index: m.r0,
+          flagged_as: m.status, user_label: falseAlarm ? 'false_alarm' : 'confirmed' }) }).catch(() => {});
+    }
+    closePop(m);
+    m.el.remove();
+    markers = markers.filter(x => x !== m);
+    updateStats();
+  }
+
+  function clearMarkers() {
+    if (openPop) closePop(openPop);
+    markers.forEach(m => { if (m.popEl) m.popEl.remove(); m.el.remove(); });
+    markers = [];
+  }
+
+  function flashBlocks(blocks) {
+    oc.clearRect(0, 0, W, H);
+    for (const blk of blocks) {
+      const r0 = blk.rows[0], r1 = blk.rows[blk.rows.length - 1];
+      oc.fillStyle = blk.rows.length > 1 ? css('--fuse-soft') : css('--check-soft');
+      oc.fillRect(0, TOP_PAD + r0 * ROW_H, W, (r1 - r0 + 1) * ROW_H);
+    }
+    setTimeout(() => oc.clearRect(0, 0, W, H), 950);
+  }
+
+  // ---- pointer handling ----
+  function getPoint(e) {
+    const rect = ink.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top,
+             p: e.pressure && e.pressure > 0 ? e.pressure : 0.5, t: performance.now() };
+  }
+
+  function pointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    ink.setPointerCapture(e.pointerId);
+    if (openPop) closePop(openPop);
+    const pt = getPoint(e);
+    if (mode === 'erase') { eraseAt(pt); current = null; return; }
+    // ROW-ADVANCE TRIGGER: if starting this stroke means we've advanced past the pending block, checkpoint it first.
+    const startRow = rowOfY(pt.y);
+    if (shouldFlush(startRow)) fireCheckpoint('row-advance');
+    current = { points: [pt], erased: false };
+    strokes.push(current);
+    clearTimeout(idleTimer);
+    updateStats('writing');
+    e.preventDefault();
+  }
+
+  function pointerMove(e) {
+    if (mode === 'erase' && (e.buttons & 1)) { eraseAt(getPoint(e)); return; }
+    if (!current) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of evs) current.points.push(getPoint(ev));
+    drawStroke(ic, current);
+    e.preventDefault();
+  }
+
+  function pointerUp(e) {
+    if (current) current = null;
+    updateStats('idle-wait');
+    scheduleIdle();          // idle timer = backstop, catches the final line
+    e.preventDefault();
+  }
+
+  function rowsOfStroke(s) {
+    const b = bounds(s), cy = (b.minY + b.maxY) / 2;
+    if (b.h > ROW_H * 0.9) { const a = []; for (let r = rowOfY(b.minY); r <= rowOfY(b.maxY); r++) a.push(r); return a; }
+    return [rowOfY(cy)];
+  }
+
+  function eraseAt(pt) {
+    const R = 14; let changed = false;
+    for (const s of strokes) {
+      if (s.erased) continue;
+      if (s.points.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < R)) {
+        s.erased = true; changed = true;
+        for (const r of rowsOfStroke(s)) dirtyRows.add(r);   // re-check/clear this row
+      }
+    }
+    if (changed) { redrawInk(); updateStats('writing'); scheduleIdle(); }
+  }
+
+  // ---- checkpoint / debounce ----
+  function scheduleIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(() => fireCheckpoint('idle'), IDLE_MS); }
+
+  function fireCheckpoint(reason) {
+    // Rows touched since the last checkpoint: newly-written pending strokes PLUS
+    // rows changed by erasing (so deleting a line triggers a re-check too).
+    const touched = new Set(dirtyRows);
+    dirtyRows.clear();
+    fuseBlocks(pendingStrokes()).forEach(b => b.rows.forEach(r => touched.add(r)));
+    if (!touched.size) { updateStats('idle'); return; }
+    // Re-check the FULL content of every touched row — so EDITING a line re-reads
+    // the whole line, not just the newly-added strokes (which would be a fragment).
+    const blocks = fuseBlocks(activeStrokes()).filter(b => b.rows.some(r => touched.has(r)));
+    const covered = new Set(); blocks.forEach(b => b.rows.forEach(r => covered.add(r)));
+    checkpointCount++;
+    for (const blk of blocks) resolveAndFlag(blk, reason);
+    // Rows touched but now holding no ink (fully erased) -> clear marker + server row.
+    for (const r of touched) if (!covered.has(r)) clearRow(r);
+    flashBlocks(blocks);
+    lastCheckpointStroke = strokes.length;   // note: at row-advance this runs before the new stroke is pushed
+    updateStats('checked');
+  }
+
+  function clearRow(rowKey) {
+    removeMarkersForRows([rowKey]);
+    if (verdictSel.value === 'backend' && sessionId) {
+      fetch(backendURL() + '/api/check', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId,
+          segments: [{ rowKey, rows: [rowKey], hash: 'empty', strokes: [] }] }) }).catch(() => {});
+    }
+    updateStats('checked');
+  }
+
+  // Content hash of a block's strokes — changes whenever any stroke changes, so
+  // the backend knows to re-transcribe an edited row (and skip unchanged ones).
+  function blockHash(b) {
+    let h = 2166136261;
+    for (const s of b.strokes) for (const p of s.points) {
+      h ^= (p.x | 0); h = Math.imul(h, 16777619);
+      h ^= (p.y | 0); h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  function resolveAndFlag(blk, reason) {
+    if (verdictSel.value === 'backend') {
+      fetchVerdict(blk)
+        .then(v => finishBlock(blk, reason, v.status, { checkId: v.checkId, detail: v.detail,
+                                                        text: v.text, relation: v.relation, anchor: v.anchor }))
+        .catch(err => finishBlock(blk, reason, 'review', { unavailable: true, detail: String(err) }));
+    } else {
+      finishBlock(blk, reason, mockVerdict(blk), {});
+    }
+  }
+
+  function finishBlock(blk, reason, status, meta) {
+    removeMarkersForRows(blk.rows);   // an edit REPLACES the row's old marker
+    logBlock(blk, reason, status, meta);
+    placeMarker(blk, status, meta);
+    updateStats('checked');
+  }
+
+  function removeMarkersForRows(rows) {
+    const lo = rows[0], hi = rows[rows.length - 1];
+    markers = markers.filter(m => {
+      if (m.r1 >= lo && m.r0 <= hi) {       // overlaps the touched rows
+        if (m === openPop) closePop(m);
+        if (m.popEl) m.popEl.remove();
+        m.el.remove();
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function logBlock(blk, reason, status, meta) {
+    const empty = document.getElementById('empty'); if (empty) empty.remove();
+    const log = document.getElementById('log');
+    const div = document.createElement('div');
+    const fused = blk.rows.length > 1;
+    const statusClass = status === 'error' ? ' error' : (status === 'review' ? ' review' : (fused ? ' fused' : ''));
+    div.className = 'entry' + statusClass;
+    const r0 = blk.rows[0] + 1, r1 = blk.rows[blk.rows.length - 1] + 1;
+    const rowLabel = fused ? `rows ${r0}–${r1}` : `row ${r0}`;
+    let tag = '';
+    if (fused) tag = blk.spanning ? '<span class="tag">spanning-stroke fuse</span>' : (blk.bars ? '<span class="tag">fraction-bar fuse</span>' : '<span class="tag">fused</span>');
+    const pill = `<span class="verdict-pill ${status}">${status}</span>`;
+    const src = verdictSel.value === 'backend' ? (meta && meta.unavailable ? 'backend offline' : 'live: transcribe → SymPy') : 'mock verdict';
+    const ts = new Date().toLocaleTimeString();
+    div.innerHTML = `<span class="reason">${reason}</span><span class="rowid">Checkpoint #${checkpointCount}</span> → ${rowLabel}${tag}${pill}
+      <small>${blk.strokes.length} stroke(s) · ${src} · ${ts}</small>`;
+    log.prepend(div);
+  }
+
+  function logCorrection(m) {
+    const log = document.getElementById('log');
+    const div = document.createElement('div');
+    div.className = 'entry correction';
+    div.innerHTML = `<span class="rowid">False alarm logged</span> → row ${m.r0 + 1}
+      <small>User marked a ${m.status} flag as correct → feedback for the M7 tuning loop</small>`;
+    log.prepend(div);
+  }
+
+  function logSaved(file) {
+    const log = document.getElementById('log');
+    const div = document.createElement('div');
+    div.className = 'entry correction';
+    div.innerHTML = `<span class="rowid">Saved strokes</span>
+      <small>false alarms/${file}</small>`;
+    log.prepend(div);
+  }
+
+  // ---- controls ----
+  const setMode = m => { mode = m;
+    document.getElementById('penBtn').classList.toggle('active', m === 'pen');
+    document.getElementById('eraseBtn').classList.toggle('active', m === 'erase'); };
+  document.getElementById('penBtn').onclick = () => setMode('pen');
+  document.getElementById('eraseBtn').onclick = () => setMode('erase');
+  document.getElementById('undoBtn').onclick = () => {
+    for (let i = strokes.length - 1; i >= 0; i--) {
+      if (!strokes[i].erased) {
+        for (const r of rowsOfStroke(strokes[i])) dirtyRows.add(r);   // re-check that row
+        strokes.splice(i, 1); break;
+      }
+    }
+    lastCheckpointStroke = Math.min(lastCheckpointStroke, strokes.length);
+    redrawInk(); updateStats('writing'); scheduleIdle();
+  };
+  document.getElementById('clearBtn').onclick = () => {
+    strokes = []; current = null; lastCheckpointStroke = 0; dirtyRows.clear();
+    clearMarkers(); redrawInk(); oc.clearRect(0,0,W,H); updateStats('idle');
+  };
+  document.getElementById('forceBtn').onclick = () => { clearTimeout(idleTimer); fireCheckpoint('manual'); };
+  document.getElementById('idle').oninput = e => { IDLE_MS = parseFloat(e.target.value) * 1000; document.getElementById('idleVal').textContent = parseFloat(e.target.value).toFixed(1); };
+  document.getElementById('rowh').oninput = e => { ROW_H = parseInt(e.target.value, 10); document.getElementById('rowVal').textContent = ROW_H; drawRules(); oc.clearRect(0,0,W,H); layoutMarkers(); updateStats(); };
+  function buildStrokesExport(extra) {
+    const blocks = fuseBlocks(activeStrokes());
+    return {
+      meta: Object.assign({ rowHeight: ROW_H, topPad: TOP_PAD, idleMs: IDLE_MS,
+        width: W, height: H, dpr: DPR, exportedAt: new Date().toISOString() }, extra || {}),
+      segments: blocks.map((b, i) => ({
+        index: i, rows: b.rows, fused: b.rows.length > 1, bars: b.bars, spanning: b.spanning,
+        strokes: b.strokes.map(s => ({ points: s.points.map(p => ({ x:+p.x.toFixed(2), y:+p.y.toFixed(2), p:+p.p.toFixed(3), t:+p.t.toFixed(1) })) }))
+      }))
+    };
+  }
+  function downloadJSON(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+  }
+  document.getElementById('exportBtn').onclick = () => downloadJSON('strokes.json', buildStrokesExport());
+
+  ink.addEventListener('pointerdown', pointerDown);
+  ink.addEventListener('pointermove', pointerMove);
+  ink.addEventListener('pointerup', pointerUp);
+  ink.addEventListener('pointercancel', pointerUp);
+  ink.addEventListener('pointerleave', e => { if (current) pointerUp(e); });
+  window.addEventListener('resize', resize);
+  resize(); updateStats('idle');
+})();
+</script>
+</body>
+</html>

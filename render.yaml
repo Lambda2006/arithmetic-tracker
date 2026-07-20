@@ -1,0 +1,26 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# On Render: New +  ->  Blueprint  ->  point at this repo. It reads this file.
+# Then set the two secret env vars (ANTHROPIC_API_KEY, APP_PASSWORD) in the dashboard.
+services:
+  - type: web
+    name: arithmetic-tracker
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # 1 worker keeps the in-memory session/row state shared (needed for live
+    # editing); threads handle concurrent requests. Long timeout for slow reads.
+    startCommand: gunicorn --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT server:app
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+      - key: MODEL
+        value: claude-opus-4-8
+      - key: DB_PATH
+        value: /tmp/arithmetic_tracker.db      # ephemeral disk; /tmp is writable
+      - key: FALSE_ALARM_DIR
+        value: /tmp/false-alarms
+      - key: ANTHROPIC_API_KEY
+        sync: false                            # set in the Render dashboard (secret)
+      - key: APP_PASSWORD
+        sync: false                            # set in the Render dashboard (secret)
