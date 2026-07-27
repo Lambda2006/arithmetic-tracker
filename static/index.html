@@ -501,20 +501,20 @@
   function dismissMarker(m, falseAlarm) {
     if (falseAlarm) {
       corrections++; logCorrection(m);                     // feeds the M7 learning loop
-      // Prototyping: save the exact strokes behind this false alarm into the
-      // server's  "false alarms/"  folder (inside the app dir). Falls back to a
-      // browser download if the backend can't be reached.
       const payload = buildStrokesExport({
         falseAlarm: { rows: [m.r0, m.r1], status: m.status,
                       detail: m.detail || null, checkId: m.checkId || null }
       });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const fname = 'false-alarm_' + stamp + '.json';
+      // ALWAYS save a copy to THIS device (works on mobile — lands in Downloads).
+      downloadJSON(fname, payload);
+      logSaved(fname);
+      // Best-effort: also record it on the backend (feedback + server folder).
       fetch(backendURL() + '/api/false_alarm', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      }).then(r => r.ok ? r.json() : Promise.reject(r.status))
-        .then(res => logSaved(res.file))
-        .catch(() => downloadJSON('false-alarm_' + stamp + '.json', payload));
+      }).catch(() => {});
     }
     // persist the feedback if we're on a live backend
     if (sessionId && m.checkId && verdictSel.value === 'backend') {
@@ -710,8 +710,8 @@
     const log = document.getElementById('log');
     const div = document.createElement('div');
     div.className = 'entry correction';
-    div.innerHTML = `<span class="rowid">Saved strokes</span>
-      <small>false alarms/${file}</small>`;
+    div.innerHTML = `<span class="rowid">Downloaded to this device</span>
+      <small>${file} (check your Downloads)</small>`;
     log.prepend(div);
   }
 
