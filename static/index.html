@@ -106,6 +106,28 @@
   .status { font-size: 12px; color: var(--muted); padding: 0 14px 10px; }
   .badge { display:inline-block; min-width: 18px; text-align:center; padding: 1px 6px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; }
   .tag { display:inline-block; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:600; background:var(--fuse-soft); color:var(--fuse); margin-left:4px; }
+
+  /* ---- mobile / narrow screens ---- */
+  @media (max-width: 760px) {
+    /* the writing surface should dominate; the panel drops below it */
+    main { flex-direction: column; }
+    #surface-wrap { flex: 1 1 auto; min-height: 0; }
+    aside {
+      width: 100%; border-left: none; border-top: 1px solid var(--border);
+      max-height: 34vh; flex: 0 0 auto;
+    }
+    /* tighten the toolbar and hide dev/tuning-only controls */
+    header { padding: 7px 9px; gap: 7px; }
+    header h1 { flex: 1 0 100%; font-size: 13px; margin: 0 0 2px; }
+    header button { padding: 8px 11px; font-size: 13px; }   /* bigger tap targets */
+    .dev-only { display: none !important; }
+    /* popover must fit a phone */
+    .popover { width: min(232px, 80vw); }
+    /* markers a touch bigger for tapping */
+    .marker { width: 26px; height: 26px; }
+  }
+  /* let the canvas own touch gestures on mobile (no page scroll while writing) */
+  #surface-wrap { touch-action: none; }
 </style>
 </head>
 <body>
@@ -120,10 +142,10 @@
       <button id="undoBtn">↶ Undo</button>
       <button id="clearBtn">Clear</button>
     </div>
-    <label class="slider">Idle&nbsp;<span id="idleVal">5.0</span>s
+    <label class="slider dev-only">Idle&nbsp;<span id="idleVal">5.0</span>s
       <input id="idle" type="range" min="1" max="10" step="0.5" value="5" />
     </label>
-    <label class="slider">Row&nbsp;<span id="rowVal">72</span>px
+    <label class="slider dev-only">Row&nbsp;<span id="rowVal">72</span>px
       <input id="rowh" type="range" min="48" max="130" step="4" value="72" />
     </label>
     <label class="slider">Verdict
@@ -135,10 +157,10 @@
         <option value="backend" selected>backend (live)</option>
       </select>
     </label>
-    <input id="backendUrl" type="text" value="" placeholder="same origin"
+    <input id="backendUrl" type="text" value="" placeholder="same origin" class="dev-only"
            style="width:150px;font-size:12px;padding:5px 7px;border-radius:7px;border:1px solid var(--border);" />
     <div class="grow"></div>
-    <button id="exportBtn">⭳ Export strokes (JSON)</button>
+    <button id="exportBtn" class="dev-only">⭳ Export strokes (JSON)</button>
   </header>
   <main>
     <div id="surface-wrap">
